@@ -1,0 +1,25 @@
+name: KAMLOG production
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: production
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Prepare SSH
+        run: |
+          command -v sshpass || (sudo apt-get update -qq && sudo apt-get install -y sshpass)
+          ssh-keyscan -T 10 -t ed25519 fc7o8.ftp.infomaniak.com > hostkey
+          test "$(cut -d' ' -f3 hostkey | sha256sum | cut -d' ' -f1)" = b00f2405b2817be82d865cabcd86a42df1934828def722734ec3cdf41c8fef2b
+      - name: Deploy main
+        env:
+          SSHPASS: ${{ secrets.INFOMANIAK_SSH_PASSWORD }}
+        run: sshpass -e ssh -o StrictHostKeyChecking=yes -o UserKnownHostsFile=hostkey fc7o8_deploy@fc7o8.ftp.infomaniak.com "bash ~/deploy-api.sh $GITHUB_SHA"
+      - name: Check HTTPS
+        run: curl -fsS --retry 3 -o /dev/null https://api.kamlog.co/api/v1/news
